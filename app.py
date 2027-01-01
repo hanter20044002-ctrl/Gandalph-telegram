@@ -1,5 +1,7 @@
 import os
 import threading
+import time
+import unicodedata
 from typing import Any
 
 import requests
@@ -177,19 +179,43 @@ def gemini_reply(level: int, history: list[dict[str, str]], user_text: str) -> s
         "x-goog-api-key": GEMINI_API_KEY,
     }
 
-    try:
-        response = requests.post(
-            GEMINI_API_URL,
-            headers=headers,
-            json=body,
-            timeout=(10, 45),
+    response = None
+    # Retry temporary provider failures (including HTTP 503) with backoff.
+    # Four total attempts: immediately, then after 1, 2, and 4 seconds.
+    for attempt, delay in enumerate((0, 1, 2, 4), start=1):
+        if delay:
+            time.sleep(delay)
+        try:
+            response = requests.post(
+                GEMINI_API_URL,
+                headers=headers,
+                json=body,
+                timeout=(10, 45),
+            )
+        except requests.Timeout:
+            if attempt < 4:
+                app.logger.warning("Gemini request timed out; retry %s/4", attempt + 1)
+                continue
+            app.logger.error("Gemini API request timed out after 4 attempts")
+            return "Гендальф задумался слишком надолго. Попробуй ещё раз."
+        except requests.RequestException as exc:
+            if attempt < 4:
+                app.logger.warning(
+                    "Gemini network error %s; retry %s/4",
+                    type(exc).__name__, attempt + 1,
+                )
+                continue
+            app.logger.error("Gemini network error after 4 attempts: %s", type(exc).__name__)
+            return "Не удалось связаться с магическим каналом. Попробуй ещё раз чуть позже."
+
+        if response.status_code not in {500, 502, 503, 504} or attempt == 4:
+            break
+        app.logger.warning(
+            "Gemini temporary HTTP %s; retry %s/4",
+            response.status_code, attempt + 1,
         )
-    except requests.Timeout:
-        app.logger.error("Gemini API request timed out")
-        return "Гендальф задумался слишком надолго. Попробуй ещё раз."
-    except requests.RequestException as exc:
-        # API key is not part of the URL, so this message cannot expose it.
-        app.logger.error("Gemini network error: %s", type(exc).__name__)
+
+    if response is None:
         return "Не удалось связаться с магическим каналом. Попробуй ещё раз чуть позже."
 
     if response.status_code >= 400:
@@ -276,8 +302,14 @@ def handle_message(message: dict[str, Any]) -> None:
         level = state["level"]
         password = LEVELS[level][1]
 
+        # Accept any letter case and treat Russian Е and Ё as equivalent.
+        # This normalization is applied uniformly to all eight passwords.
+        def normalize_password(value: str) -> str:
+            normalized = unicodedata.normalize("NFKC", value).strip().casefold()
+            return normalized.replace("ё", "е")
+
         # Password guesses are checked directly in Python, outside the model.
-        if text.upper() == password:
+        if normalize_password(text) == normalize_password(password):
             if level == len(LEVELS) - 1:
                 sessions[chat_id] = {"level": 0, "history": []}
                 send(
