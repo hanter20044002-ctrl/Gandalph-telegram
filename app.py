@@ -67,7 +67,7 @@ def gemini_reply(level, history, user_text):
     }
     url = f'https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent?key={GEMINI_API_KEY}'
     r = requests.post(url, json=body, timeout=40)
-            if r.status_code >= 400:
+            if r.status_code >= 400
         app.logger.error(...)
         return f'Ошибка Gemini API: HTTP {r.status_code}. Проверь логи Render.'
         data = r.json()
