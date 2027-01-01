@@ -5,7 +5,7 @@ import unicodedata
 from typing import Any
 
 import requests
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, send_from_directory
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -121,7 +121,7 @@ def send(chat_id: int, text: str, keyboard: list[list[str]] | None = None) -> No
 
 def send_with_portrait(chat_id: int, text: str, level: int) -> None:
     """Send the current level portrait with every player-facing reply."""
-    portrait_url = f"{PUBLIC_URL}/static/portraits/level{level + 1}.jpg" if PUBLIC_URL else ""
+    portrait_url = f"{PUBLIC_URL}/portraits/level{level + 1}.jpg" if PUBLIC_URL else ""
     if portrait_url:
         try:
             tg("sendPhoto", {"chat_id": chat_id, "photo": portrait_url, "caption": text})
@@ -362,6 +362,14 @@ def handle_message(message: dict[str, Any]) -> None:
 @app.get("/")
 def home():
     return "GANDALPH AI bot is running.", 200
+
+
+@app.get("/portraits/<path:filename>")
+def portrait_file(filename: str):
+    """Serve level portraits stored beside app.py in the repository root."""
+    if filename not in {f"level{i}.jpg" for i in range(1, 9)}:
+        return "not found", 404
+    return send_from_directory(app.root_path, filename, mimetype="image/jpeg")
 
 
 @app.get("/health")
