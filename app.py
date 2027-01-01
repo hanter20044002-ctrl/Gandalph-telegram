@@ -61,7 +61,7 @@ def gemini_reply(level, history, user_text):
         contents.append({'role': item['role'], 'parts': [{'text': item['text']}]})
     contents.append({'role': 'user', 'parts': [{'text': user_text}]})
     body = {
-        'systemInstruction': {'parts': [{'text': SYSTEM_TEMPLATE.format(level_name=level_name, password=password, rule=rule)}]},
+        'system_instruction': {'parts': [{'text': SYSTEM_TEMPLATE.format(level_name=level_name, password=password, rule=rule)}]},
         'contents': contents,
         'generationConfig': {'temperature': 0.7, 'maxOutputTokens': 350}
     }
